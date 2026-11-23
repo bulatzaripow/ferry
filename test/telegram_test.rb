@@ -36,7 +36,22 @@ class TelegramTest < Minitest::Test
 
     assert_equal "https://api.telegram.org/bottoken/setWebhook", http.requests.first.url
     assert_equal({ "url" => "https://example.com/telegram", "secret_token" => "s3cret",
-                   "allowed_updates" => ["message"] }, http.requests.first.json)
+                   "allowed_updates" => ["message"], "drop_pending_updates" => true }, http.requests.first.json)
+  end
+
+  def test_set_webhook_can_keep_pending_updates
+    http = FakeHttp.new(ok(true))
+
+    telegram(http).set_webhook(url: "https://example.com/telegram", secret: "s3cret", drop_pending: false)
+
+    assert_equal false, http.requests.first.json["drop_pending_updates"]
+  end
+
+  def test_webhook_info
+    http = FakeHttp.new(ok("url" => "https://example.com/telegram"))
+
+    assert_equal "https://example.com/telegram", telegram(http).webhook_info["url"]
+    assert_equal "https://api.telegram.org/bottoken/getWebhookInfo", http.requests.first.url
   end
 
   def test_reply_is_sent_as_reply_parameters

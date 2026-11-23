@@ -54,6 +54,8 @@ module Ferry
       raise ApiError.new("subscribe: #{reply["message"]}", code: 400)
     end
 
+    def subscriptions = call(Net::HTTP::Get, "/subscriptions").fetch("subscriptions", [])
+
     private
 
     def call(verb, path, body = nil)

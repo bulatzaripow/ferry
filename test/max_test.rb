@@ -4,6 +4,13 @@ require "tmpdir"
 require "ferry/max"
 
 class MaxTest < Minitest::Test
+  def test_subscriptions
+    http = FakeHttp.new(reply(subscriptions: [{ url: "https://f.example/max" }]))
+
+    assert_equal [{ "url" => "https://f.example/max" }], max(http).subscriptions
+    assert_equal ["GET", "https://platform-api2.max.ru/subscriptions"], [http.requests.first.method, http.requests.first.url]
+  end
+
   def test_send_message
     http = FakeHttp.new(reply(message: { body: { mid: "m1" } }))
 

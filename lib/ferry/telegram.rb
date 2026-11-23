@@ -70,9 +70,12 @@ module Ferry
       call("editForumTopic", chat_id: @group_id, message_thread_id: topic_id, name: name)
     end
 
-    def set_webhook(url:, secret:)
-      call("setWebhook", url: url, secret_token: secret, allowed_updates: %w[message])
+    # By default updates that piled up while there was no webhook are dropped: after a long outage they are stale
+    def set_webhook(url:, secret:, drop_pending: true)
+      call("setWebhook", url: url, secret_token: secret, allowed_updates: %w[message], drop_pending_updates: drop_pending)
     end
+
+    def webhook_info = call("getWebhookInfo", {})
 
     # Downloads a file by file_id into io. The cloud Bot API serves files up to 20 MB only.
     def download(file_id, io)

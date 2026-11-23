@@ -27,6 +27,9 @@ You need a server with Docker, a domain pointing to it, and open ports 80 and 44
    ```
    docker compose run --rm ferry bin/subscribe
    ```
+   Subscribing drops the Telegram messages that piled up while the webhook was missing; they are not forwarded. To look at them first, call `deleteWebhook` and then `getUpdates` before running `bin/subscribe`.
+
+The app also checks both subscriptions every 5 minutes and registers them again if they are missing (without dropping anything). It logs `watchdog: ...` lines when it repairs something or when Telegram reports delivery errors.
 
 Logs: `docker compose logs -f ferry`.
 

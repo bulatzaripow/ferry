@@ -16,6 +16,13 @@ worker  = Ferry::Worker.new(store:, courier:, logger:)
 relay   = Ferry::Relay.new(store:, worker:, owner_id: config.tg_owner_id, group_id: config.tg_group_id, logger:)
 worker.start
 
+# Re-registers the webhooks if Telegram or Max lost them (needs PUBLIC_URL)
+if config.public_url
+  Ferry::Watchdog.new(telegram:, max:, config:, logger:).start
+else
+  logger.warn("PUBLIC_URL is not set: webhook watchdog is off")
+end
+
 Ferry::App.set :config, config
 Ferry::App.set :relay, relay
 run Ferry::App
