@@ -48,6 +48,57 @@ class RelayTest < Minitest::Test
     refute payloads.first.key?("reply_to")
   end
 
+  def test_max_forward_carries_the_original_text_and_files
+    update = max_update(text: "look")
+    update["message"]["link"] = { "type" => "forward", "sender" => { "user_id" => 2, "first_name" => "Anna" },
+                                  "message" => { "mid" => "mid.7", "text" => "original",
+                                                 "attachments" => [image("https://img/1")] } }
+
+    @relay.handle_max_update(update)
+
+    assert_equal ["look\n\n↪ Forwarded from Anna\noriginal"], payloads.map { _1["text"] }
+    assert_equal "image", payloads.first.dig("media", "kind")
+  end
+
+  def test_max_forward_without_own_text_or_sender
+    update = max_update(text: nil)
+    update["message"]["link"] = { "type" => "forward", "message" => { "mid" => "mid.7", "text" => "original" } }
+
+    @relay.handle_max_update(update)
+
+    assert_equal ["↪ Forwarded\noriginal"], payloads.map { _1["text"] }
+  end
+
+  def test_max_forwarded_photo_without_any_text_gets_a_note_as_caption
+    update = max_update(text: nil)
+    update["message"]["link"] = { "type" => "forward", "sender" => { "first_name" => "Anna" },
+                                  "message" => { "text" => nil, "attachments" => [image("https://img/1")] } }
+
+    @relay.handle_max_update(update)
+
+    assert_equal "↪ Forwarded from Anna", payloads.first["text"]
+  end
+
+  def test_telegram_forward_gets_a_note_with_the_origin
+    forward = { "type" => "user", "sender_user" => { "first_name" => "Anna", "last_name" => "K" } }
+    @relay.handle_telegram_update(telegram_update(text: "hi", extra: { "forward_origin" => forward }))
+    hidden = { "type" => "hidden_user", "sender_user_name" => "Bob" }
+    @relay.handle_telegram_update(telegram_update(text: "yo", id: 2, extra: { "forward_origin" => hidden }))
+    channel = { "type" => "channel", "chat" => { "title" => "News" } }
+    @relay.handle_telegram_update(telegram_update(text: "post", id: 3, extra: { "forward_origin" => channel }))
+
+    assert_equal ["↪ Forwarded from Anna K\nhi", "↪ Forwarded from Bob\nyo", "↪ Forwarded from News\npost"],
+                 payloads.map { _1["text"] }
+  end
+
+  def test_telegram_forwarded_photo_gets_the_note_as_caption
+    extra = { "forward_origin" => { "type" => "hidden_user", "sender_user_name" => "Bob" },
+              "photo" => [{ "file_id" => "p1" }] }
+    @relay.handle_telegram_update(telegram_update(text: nil, extra: extra))
+
+    assert_equal "↪ Forwarded from Bob", payloads.first["text"]
+  end
+
   def test_only_the_first_part_of_a_long_message_carries_the_reply
     update = max_update(text: "a" * 3900)
     update["message"]["link"] = { "type" => "reply", "message" => { "mid" => "mid.7" } }

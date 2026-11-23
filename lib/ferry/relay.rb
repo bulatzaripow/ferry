@@ -24,11 +24,11 @@ module Ferry
 
       message = update["message"]
       body = message["body"] || {}
-      text = body["text"].to_s
-      medias = Array(body["attachments"]).filter_map { max_media(_1) }
+      text, medias = with_forward(message, body["text"].to_s, Array(body["attachments"]).filter_map { max_media(_1) })
 
       if (reason = max_skip_reason(message, text, medias))
         @logger.info("max: message skipped (#{reason})")
+        @logger.debug("max: skipped update: #{update.to_json[0, 3000]}")
         return
       end
 
@@ -44,6 +44,7 @@ module Ferry
 
       text = (message["text"] || message["caption"]).to_s
       media = telegram_media(message)
+      text = forwarded_text(message, text) if message["forward_origin"]
       text = "[#{["sticker", message.dig("sticker", "emoji")].compact.join(" ")}]" if message["sticker"] && text.empty?
 
       if (reason = telegram_skip_reason(message, text, media))
@@ -106,6 +107,32 @@ module Ferry
     def album(run) = run.one? ? run.first : { "kind" => "album", "items" => run, "label" => "album of #{run.size} files" }
 
     def text_payloads(base, text) = text.scan(PART).map { base.merge("text" => _1) }
+
+    # A forwarded Max message arrives as a link with the original inside: its text and files are taken
+    # from there, under a "forwarded from" line
+    def with_forward(message, text, medias)
+      link = message["link"]
+      return [text, medias] unless link && link["type"] == "forward" && link["message"]
+
+      original = link["message"]
+      note = ["↪ Forwarded", (author_name(link["sender"]) if link["sender"])].compact.join(" from ")
+      forwarded = [note, original["text"].to_s].reject(&:empty?).join("\n")
+
+      [[text, forwarded].reject(&:empty?).join("\n\n"),
+       medias + Array(original["attachments"]).filter_map { max_media(_1) }]
+    end
+
+    def forwarded_text(message, text)
+      origin = message["forward_origin"]
+      name = case origin["type"]
+             when "user"        then origin["sender_user"].values_at("first_name", "last_name").compact.join(" ")
+             when "hidden_user" then origin["sender_user_name"]
+             when "chat"        then origin.dig("sender_chat", "title")
+             when "channel"     then origin.dig("chat", "title")
+             end
+
+      [["↪ Forwarded", name.to_s.strip].reject(&:empty?).join(" from "), text].reject(&:empty?).join("\n")
+    end
 
     def max_media(attachment)
       payload = attachment["payload"] || {}
