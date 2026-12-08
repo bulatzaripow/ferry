@@ -23,6 +23,11 @@ else
   logger.warn("PUBLIC_URL is not set: webhook watchdog is off")
 end
 
+# Daily copy of the database to the owner's private chat with the bot
+Ferry::Backup.new(store:, telegram:, logger:, owner_id: config.tg_owner_id, hour: config.backup_hour,
+                  marker_path: File.join(File.dirname(config.db_path), "last_backup")).start
+
 Ferry::App.set :config, config
 Ferry::App.set :relay, relay
+Ferry::App.set :menu, Ferry::Menu.new(store:, owner_id: config.tg_owner_id, logger:)
 run Ferry::App

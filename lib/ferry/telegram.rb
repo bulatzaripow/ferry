@@ -62,6 +62,11 @@ module Ferry
       call("sendContact", target(topic_id, reply_to).merge(phone_number: phone, first_name: name))
     end
 
+    # A file to any chat, not to a topic of the group (used for backups)
+    def send_document(chat_id:, io:, filename:)
+      upload("sendDocument", { chat_id: chat_id }, "document" => [io, filename])
+    end
+
     def create_topic(name)
       call("createForumTopic", chat_id: @group_id, name: name).fetch("message_thread_id")
     end

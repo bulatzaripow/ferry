@@ -79,7 +79,25 @@ module Ferry
           "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
           [source, chat_id, message_id&.to_s, author, text, payload.to_json, now]
         )
-        @db.execute("DELETE FROM messages WHERE created_at < ?", [now - MESSAGE_TTL])
+        drop_expired_messages(now)
+      end
+    end
+
+    # On unless the owner switched them off in the bot menu
+    def backups_enabled? = sync { @db.get_first_value("SELECT value FROM settings WHERE name = 'backups'") } != "off"
+
+    def backups_enabled=(enabled)
+      sync do
+        @db.execute("INSERT INTO settings (name, value) VALUES ('backups', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                    [enabled ? "on" : "off"])
+      end
+    end
+
+    # Writes a consistent copy of the whole database into a new file
+    def snapshot(path, now = Time.now.to_i)
+      sync do
+        drop_expired_messages(now)
+        @db.execute("VACUUM INTO ?", [path])
       end
     end
 
@@ -99,5 +117,7 @@ module Ferry
     private
 
     def sync(&) = @lock.synchronize(&)
+
+    def drop_expired_messages(now) = @db.execute("DELETE FROM messages WHERE created_at < ?", [now - MESSAGE_TTL])
   end
 end

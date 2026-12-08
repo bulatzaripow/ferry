@@ -37,6 +37,21 @@ Logs: `docker compose logs -f ferry`.
 
 Every message received from Max and from the bridged Telegram group is saved in the `messages` table for 30 days, including the ones that are not forwarded. Files themselves are not stored, only the references that came with the message.
 
+## Backups
+
+Once a day the app sends you a compressed copy of the database in a private chat with your bot. Open that chat and press **Start** once, otherwise Telegram does not let the bot write to you. The chat then has two buttons: **Start** and **Configuration**, where you can switch the backups off and on. The copy is sent after `BACKUP_HOUR` (UTC, default 0); if sending fails, it is retried every 10 minutes and logged as `backup: ...`.
+
+The copy contains your messages and is not encrypted. Telegram accepts files from bots up to 50 MB.
+
+To restore, put the downloaded file next to `docker-compose.yml` and run (with its real date):
+
+```
+gunzip ferry-2026-01-01.db.gz
+docker compose stop ferry
+docker compose run --rm -v "$PWD:/restore:ro" ferry sh -c 'cp /restore/ferry-2026-01-01.db /app/data/ferry.db && rm -f /app/data/ferry.db-wal /app/data/ferry.db-shm'
+docker compose start ferry
+```
+
 ## Develop
 
 ```

@@ -18,6 +18,13 @@ class AppTest < Minitest::Test
     def handle_telegram_update(update) = @updates << [:telegram, update]
   end
 
+  # answers only to "/start"
+  class FakeMenu
+    def handle_telegram_update(update)
+      { method: "sendMessage" } if update.dig("message", "text") == "/start"
+    end
+  end
+
   ENV_OK = {
     "TELEGRAM_BOT_TOKEN" => "tg-token",
     "MAX_BOT_TOKEN"      => "max-token",
@@ -32,6 +39,7 @@ class AppTest < Minitest::Test
     Ferry::App.set :config, Ferry::Config.from_env(ENV_OK)
     Ferry::App.set :host_authorization, permitted_hosts: ["example.org"]
     Ferry::App.set :relay, @relay
+    Ferry::App.set :menu, FakeMenu.new
   end
 
   def app = Ferry::App
@@ -55,6 +63,14 @@ class AppTest < Minitest::Test
 
     assert last_response.ok?
     assert_equal [[:telegram, { "message" => { "text" => "hi" } }]], @relay.updates
+  end
+
+  def test_menu_answer_goes_back_in_the_webhook_response
+    post "/telegram", { message: { text: "/start" } }.to_json, "HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN" => "other_secret-1", "CONTENT_TYPE" => "application/json"
+
+    assert_equal "application/json", last_response.media_type
+    assert_equal({ "method" => "sendMessage" }, JSON.parse(last_response.body))
+    assert_empty @relay.updates
   end
 
   def test_telegram_webhook_rejects_wrong_secret

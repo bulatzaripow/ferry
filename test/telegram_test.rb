@@ -29,6 +29,14 @@ class TelegramTest < Minitest::Test
     assert_equal({ "chat_id" => -100, "message_thread_id" => 55, "name" => "New name" }, http.requests.first.json)
   end
 
+  def test_send_document_goes_to_the_given_chat
+    http = FakeHttp.new(ok({}))
+
+    telegram(http).send_document(chat_id: 42, io: StringIO.new("data"), filename: "ferry.db.gz")
+
+    assert_equal "https://api.telegram.org/bottoken/sendDocument", http.requests.first.url
+  end
+
   def test_set_webhook
     http = FakeHttp.new(ok(true))
 

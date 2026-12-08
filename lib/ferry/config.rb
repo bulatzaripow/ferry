@@ -1,7 +1,7 @@
 module Ferry
   Config = Data.define(:tg_token, :tg_webhook_secret, :tg_group_id, :tg_owner_id,
                        :max_token, :max_webhook_secret, :db_path, :certs_dir, :log_level,
-                       :public_url) do
+                       :public_url, :backup_hour) do
     def self.from_env(env = ENV)
       new(
         tg_token:           env.fetch("TELEGRAM_BOT_TOKEN"),
@@ -13,8 +13,16 @@ module Ferry
         db_path:            env.fetch("DB_PATH", "data/ferry.db"),
         certs_dir:          env.fetch("CERTS_DIR", "certs"),
         log_level:          env.fetch("LOG_LEVEL", "info"),
-        public_url:         env["PUBLIC_URL"]&.chomp("/")
+        public_url:         env["PUBLIC_URL"]&.chomp("/"),
+        backup_hour:        hour(env, "BACKUP_HOUR", "0")
       )
+    end
+
+    def self.hour(env, name, default)
+      value = Integer(env.fetch(name, default), 10)
+      return value if value.between?(0, 23)
+
+      raise ArgumentError, "#{name}: an hour from 0 to 23"
     end
 
     def self.secret(env, name)

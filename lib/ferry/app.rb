@@ -28,7 +28,13 @@ module Ferry
     post "/telegram" do
       check_secret("HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN", settings.config.tg_webhook_secret)
 
-      settings.relay.handle_telegram_update(update)
+      received = update
+      if (answer = settings.menu.handle_telegram_update(received))
+        content_type :json
+        next answer.to_json
+      end
+
+      settings.relay.handle_telegram_update(received)
       "ok"
     end
   end

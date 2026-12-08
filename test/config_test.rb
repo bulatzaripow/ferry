@@ -21,6 +21,7 @@ class ConfigTest < Minitest::Test
     assert_equal "data/ferry.db", config.db_path
     assert_equal "certs", config.certs_dir
     assert_equal "info", config.log_level
+    assert_equal 0, config.backup_hour
   end
 
   def test_missing_variable_raises
@@ -32,6 +33,12 @@ class ConfigTest < Minitest::Test
       %w[MAX_WEBHOOK_SECRET TELEGRAM_WEBHOOK_SECRET].each do |name|
         assert_raises(ArgumentError) { Ferry::Config.from_env(ENV_OK.merge(name => secret)) }
       end
+    end
+  end
+
+  def test_invalid_backup_hour_raises
+    ["24", "-1", "noon"].each do |hour|
+      assert_raises(ArgumentError) { Ferry::Config.from_env(ENV_OK.merge("BACKUP_HOUR" => hour)) }
     end
   end
 
