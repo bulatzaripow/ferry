@@ -5,6 +5,7 @@ module Ferry
     # The oldest message of every queue (chat + direction)
     HEADS = "o.id = (SELECT MIN(id) FROM outbox WHERE chat_id = o.chat_id AND direction = o.direction)".freeze
     LINK_TTL = 30 * 24 * 3600 # replies to messages older than this are sent without the reply mark
+    MESSAGE_TTL = 30 * 24 * 3600 # how long the archive keeps a message
 
     def initialize(db)
       @db = db
@@ -67,6 +68,18 @@ module Ferry
         @db.execute("INSERT INTO links (max_mid, tg_message_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                     [max_mid, tg_message_id, now])
         @db.execute("DELETE FROM links WHERE created_at < ?", [now - LINK_TTL])
+      end
+    end
+
+    # Saves a received message (a repeated webhook is ignored); also drops expired ones
+    def archive(source:, chat_id:, message_id:, author:, text:, payload:, now: Time.now.to_i)
+      sync do
+        @db.execute(
+          "INSERT INTO messages (source, chat_id, message_id, author, text, payload, created_at) " \
+          "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+          [source, chat_id, message_id&.to_s, author, text, payload.to_json, now]
+        )
+        @db.execute("DELETE FROM messages WHERE created_at < ?", [now - MESSAGE_TTL])
       end
     end
 

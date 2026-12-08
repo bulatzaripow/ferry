@@ -379,6 +379,30 @@ class RelayTest < Minitest::Test
     assert_equal({ "text" => "[sticker OK]" }, payloads.first)
   end
 
+  # ---- archive
+
+  def test_received_messages_are_archived
+    @relay.handle_max_update(max_update(text: "from max"))
+    @relay.handle_telegram_update(telegram_update(text: "from tg", id: 5))
+
+    assert_equal [["max", -77, "m1", "Ivan Petrov", "from max", 1000], ["telegram", GROUP, "5", "id#{OWNER}", "from tg", 1000]],
+                 @store.messages.map { _1.values_at("source", "chat_id", "message_id", "author", "text", "created_at") }
+  end
+
+  def test_skipped_messages_are_archived_too
+    @relay.handle_max_update(max_update(text: "beep", sender: { "user_id" => 2, "first_name" => "Bot", "is_bot" => true }))
+    @relay.handle_telegram_update(telegram_update(text: "not the owner", from: OWNER + 1))
+
+    assert_empty payloads
+    assert_equal ["beep", "not the owner"], @store.messages.map { _1["text"] }
+  end
+
+  def test_messages_outside_the_bridged_group_are_not_archived
+    @relay.handle_telegram_update(telegram_update(text: "/start", chat: OWNER))
+
+    assert_empty @store.messages
+  end
+
   private
 
   def payloads = @store.rows.map { JSON.parse(_1["payload"]) }

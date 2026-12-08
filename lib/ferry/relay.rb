@@ -26,6 +26,9 @@ module Ferry
       body = message["body"] || {}
       text, medias = with_forward(message, body["text"].to_s, Array(body["attachments"]).filter_map { max_media(_1) })
 
+      # everything is archived, including the messages that are not forwarded
+      archive("max", message.dig("recipient", "chat_id"), body["mid"], message["sender"], text, message)
+
       if (reason = max_skip_reason(message, text, medias))
         @logger.info("max: message skipped (#{reason})")
         @logger.debug("max: skipped update: #{update.to_json[0, 3000]}")
@@ -46,6 +49,11 @@ module Ferry
       media = telegram_media(message)
       text = forwarded_text(message, text) if message["forward_origin"]
       text = "[#{["sticker", message.dig("sticker", "emoji")].compact.join(" ")}]" if message["sticker"] && text.empty?
+
+      # only the bridged group: private chats with the bot and foreign groups are not our messages
+      if message.dig("chat", "id") == @group_id
+        archive("telegram", @group_id, message["message_id"], message["from"], text, message)
+      end
 
       if (reason = telegram_skip_reason(message, text, media))
         @logger.info("telegram: message skipped (#{reason})")
@@ -72,6 +80,11 @@ module Ferry
       @store.enqueue(max_chat_id: max_chat_id, direction: direction, items: items, due_at: due_at)
       @logger.info("#{direction}: queued #{items.map(&:first).join(", ")}")
       @worker.wake
+    end
+
+    def archive(source, chat_id, message_id, sender, text, message)
+      @store.archive(source: source, chat_id: chat_id, message_id: message_id, author: sender && author_name(sender),
+                     text: text, payload: message, now: @clock.call)
     end
 
     # ---- Max -> Telegram
@@ -206,7 +219,7 @@ module Ferry
 
     def author_name(sender)
       name = sender.values_at("first_name", "last_name").join(" ").strip
-      name.empty? ? (sender["username"] || "id#{sender["user_id"]}") : name
+      name.empty? ? (sender["username"] || "id#{sender["user_id"] || sender["id"]}") : name
     end
   end
 end

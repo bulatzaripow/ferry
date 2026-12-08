@@ -6,7 +6,8 @@ class StoreTest < Minitest::Test
   FAR = 2**62
 
   def setup
-    @store = Ferry::Store.new(Ferry::DB.connect(":memory:"))
+    @db = Ferry::DB.connect(":memory:")
+    @store = Ferry::Store.new(@db)
   end
 
   def test_enqueue_creates_chat_and_reuses_it
@@ -159,7 +160,29 @@ class StoreTest < Minitest::Test
     assert_equal 502, @store.tg_message_id_for("mid.new")
   end
 
+  # ---- message archive
+
+  def test_archive_saves_a_message_once
+    2.times { archive("m1", now: 1000) }
+
+    assert_equal [["max", -77, "m1", "Ivan", "hello", '{"a":1}', 1000]],
+                 @db.execute("SELECT source, chat_id, message_id, author, text, payload, created_at FROM messages").map(&:values)
+  end
+
+  def test_archive_drops_messages_older_than_30_days
+    archive("old", now: 1000)
+    archive("kept", now: 1001)
+    archive("new", now: 1001 + Ferry::Store::MESSAGE_TTL)
+
+    assert_equal %w[kept new], @db.execute("SELECT message_id FROM messages ORDER BY id").map { _1["message_id"] }
+  end
+
   private
+
+  def archive(message_id, now:)
+    @store.archive(source: "max", chat_id: -77, message_id: message_id, author: "Ivan", text: "hello",
+                   payload: { a: 1 }, now: now)
+  end
 
   def enqueue(*source_ids, direction: "max_to_tg", chat: -77)
     @store.enqueue(max_chat_id: chat, direction: direction,

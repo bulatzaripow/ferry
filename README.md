@@ -33,6 +33,10 @@ The app also checks both subscriptions every 5 minutes and registers them again 
 
 Logs: `docker compose logs -f ferry`.
 
+## Message archive
+
+Every message received from Max and from the bridged Telegram group is saved in the `messages` table for 30 days, including the ones that are not forwarded. Files themselves are not stored, only the references that came with the message.
+
 ## Develop
 
 ```

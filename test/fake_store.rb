@@ -2,11 +2,19 @@ require "json"
 
 # In-memory copy of Ferry::Store. The same scenarios run against real SQLite in store_test.
 class FakeStore
+  attr_reader :messages
+
   def initialize
+    @messages = []
     @chats = {}
     @outbox = []
     @links = []
     @last_id = 0
+  end
+
+  def archive(source:, chat_id:, message_id:, author:, text:, payload:, now: Time.now.to_i)
+    @messages << { "source" => source, "chat_id" => chat_id, "message_id" => message_id&.to_s,
+                   "author" => author, "text" => text, "payload" => payload.to_json, "created_at" => now }
   end
 
   def enqueue(max_chat_id:, direction:, items:, due_at: 0)
